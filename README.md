@@ -1,7 +1,9 @@
-# CTFusion v2.3.2
+# CTFusion v2.3.3
 
 CTFusion 是一个基于 PySide6 的本地 CTF 综合工具箱，覆盖编码解码、文件分析、图片与音频分析、ZIP 密码恢复 / CRC32 反查 / bkcrack 已知明文攻击、二维码识别、乱码修复、Base64/Hex 文件互转、JWT 和代码格式化。除可选的 GitHub 更新检查，以及用户自行配置的 AI 模型服务外，所有分析都在本地完成，不依赖在线服务。
 
+> **v2.3.3**：修复 Windows 浅色系统下暗色主题的「打开 / 另存为」原生文件对话框黑底黑字；修复 Hex 视图选区与搜索命中处黑底黑字，补齐菜单、输入框、复选框、单选框与禁用态控件的前景色；大图 LSB 行扫描默认限制为 2048 行，避免一次扫描过多数据导致卡顿。
+>
 > **v2.3.2**：新增 **「AI 研判」本地大模型工具调用**试点：可连接 Ollama / vLLM / llama.cpp / LM Studio 等 OpenAI 兼容服务，让模型自动编排编解码与乱码修复工具完成多步破译；支持逐步轨迹查看、内置免模型演练和微调样本 JSONL 导出。同时优化暗色终端主题、高分屏侧边栏，并合并 LSB 隐写与数据提取的重复入口。详见 [AI 辅助研判](#ai-辅助研判本地大模型工具调用)。
 >
 > **v2.3**：文件属性页会读取 Windows 属性系统的全部元数据（说明、来源、图像、照相机、高级照片、GPS、音频、视频等）；保存失败会写入本地日志；提供「帮助 → 保存权限自检…」和「设置 → 以管理员身份重新启动」，并附带 `以管理员身份运行.cmd`。
@@ -199,7 +201,7 @@ python main.py
 
 源码运行时，KPA 会查找 `bin/bkcrack.exe`；该文件已随项目提供，无需额外安装。若缺失，界面会显示明确提示。
 
-> 建议把打包后的整个 `CTFusion v2.3.2` 文件夹放在普通目录（例如 `D:\CTFusion`、桌面）再运行。放在受限的工程/沙箱目录里时，系统或安全软件可能只允许它写该目录，导致保存需要管理员权限。
+> 建议把打包后的整个 `CTFusion v2.3.3` 文件夹放在普通目录（例如 `D:\CTFusion`、桌面）再运行。放在受限的工程/沙箱目录里时，系统或安全软件可能只允许它写该目录，导致保存需要管理员权限。
 
 ### 第一次运行（只提示一次）
 
@@ -209,18 +211,10 @@ python main.py
 - 如果仍然保存失败：
   - 「帮助 → 保存权限自检…」会依次在桌面、文档、图片、下载、程序目录和临时目录各写一个临时文件，直接显示哪个位置失败、错误码是什么；
   - 「帮助 → 打开保存日志」可查看 `%LOCALAPPDATA%\CTFusion\save.log`，里面记录了每次失败的目标路径、错误码和提权结果；
-  - 360、电脑管家、火绒等安全软件的「文档保护」会拦截未签名程序：请把 `CTFusion v2.3.2.exe` 加入它们的信任区 / 白名单，之后**普通权限即可保存，不需要管理员**；
+  - 360、电脑管家、火绒等安全软件的「文档保护」会拦截未签名程序：请把 `CTFusion v2.3.3.exe` 加入它们的信任区 / 白名单，之后**普通权限即可保存，不需要管理员**；
   - 需要写入盘根或受保护目录时，程序会自动提权（默认开启）；不想弹 UAC 可在「设置 → 保存时请求管理员权限」关闭，关闭后改为保存到用户目录。
 - **拖拽只在普通权限下可用**：Windows 不允许普通权限的资源管理器把文件拖进管理员窗口（UIPI 限制，代码无法绕过）。管理员模式下请用「文件 → 打开文件…」、顶部「+」按钮，或「文件 → 从剪贴板打开文件」（资源管理器里 `Ctrl+C` 复制，程序里 `Ctrl+Shift+V` 打开）。
 - 保存日志只记录路径、错误码和权限状态，不记录文件内容。
-
-运行测试：
-
-```powershell
-python -m unittest discover -s tests -v
-```
-
-测试中的 bkcrack 集成用例需要 `bin/bkcrack.exe`；缺失时会自动跳过。
 
 ## 打包 EXE
 
@@ -245,12 +239,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build_exe.ps1
 输出：
 
 ```text
-dist\CTFusion v2.3.2\CTFusion v2.3.2.exe
-dist\CTFusion v2.3.2\_internal\
-dist\CTFusion v2.3.2\_internal\bin\bkcrack.exe
+dist\CTFusion v2.3.3\CTFusion v2.3.3.exe
+dist\CTFusion v2.3.3\_internal\
+dist\CTFusion v2.3.3\_internal\bin\bkcrack.exe
 ```
 
-这是 PySide6/PyInstaller **onedir** 版本。分发时必须保留整个 `dist\CTFusion v2.3.2` 目录，不能只复制 EXE。构建脚本会检查 `bin\bkcrack.exe` 是否存在，并用 `--self-test` 验证打包后的 bkcrack、CRC 反查、Hex→ZIP、乱码修复、二维码识别和更新检查基础逻辑；同时在输出目录生成 `首次运行-解除Windows拦截.cmd`（第一次运行解除“下载文件”标记并启动）和 `以管理员身份运行.cmd`（以完整权限启动，便于写入受保护位置）。
+这是 PySide6/PyInstaller **onedir** 版本。分发时必须保留整个 `dist\CTFusion v2.3.3` 目录，不能只复制 EXE。构建脚本会检查 `bin\bkcrack.exe` 是否存在，并用 `--self-test` 验证打包后的 bkcrack、CRC 反查、Hex→ZIP、乱码修复、二维码识别和更新检查基础逻辑；同时在输出目录生成 `首次运行-解除Windows拦截.cmd`（第一次运行解除“下载文件”标记并启动）和 `以管理员身份运行.cmd`（以完整权限启动，便于写入受保护位置）。
 
 ## 项目结构
 
@@ -302,7 +296,6 @@ CTFusion/
 │   ├── zip_panel.py
 │   ├── zip_attack_panels.py     # CRC 爆破 / KPA 页签
 │   └── hex_viewer.py
-├── tests/
 ├── docs/
 │   └── AI_DEV_SPEC.md           # AI 接入与工具调用开发规范
 ├── packaging/

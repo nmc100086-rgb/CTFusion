@@ -133,9 +133,9 @@ def _creation_flags() -> int:
     return 0
 
 
-def _private_tempdir() -> str:
+def _private_tempdir(base: str | None = None) -> str:
     """Create a private temp dir that also works under restricted tokens."""
-    base = tempfile.gettempdir()
+    base = base or tempfile.gettempdir()
     mode = 0o777 if os.name == "nt" else 0o700
     for _ in range(100):
         path = os.path.join(base, "ctfusion-" + secrets.token_hex(8))
@@ -144,7 +144,41 @@ def _private_tempdir() -> str:
             return path
         except FileExistsError:
             continue
+        except OSError:
+            break
     raise BkcrackError("无法创建临时目录")
+
+
+def _tempdir_bases() -> list[str]:
+    """按优先级返回可放置 bkcrack 临时目录的父目录。
+
+    安全软件（如电脑管家/360 的文档保护）可能拦截 bkcrack 向 ``%TEMP%``
+    写输出文件，这时退回 bkcrack 所在目录或当前目录通常仍可写；
+    调用方按顺序尝试，全部失败后再报错。
+    """
+    candidates: list[str] = []
+    try:
+        candidates.append(tempfile.gettempdir())
+    except OSError:
+        pass
+    try:
+        candidates.append(str(bkcrack_path().resolve().parent))
+    except OSError:
+        pass
+    try:
+        candidates.append(os.getcwd())
+    except OSError:
+        pass
+    bases: list[str] = []
+    seen: set[str] = set()
+    for base in candidates:
+        if not base or not os.path.isdir(base):
+            continue
+        key = os.path.normcase(os.path.abspath(base))
+        if key not in seen:
+            seen.add(key)
+            bases.append(base)
+    return bases
 
 
 @dataclass
@@ -494,26 +528,47 @@ def decrypt_entry(path: str, data: bytes, entry_index: int,
         raise BkcrackError("条目索引无效")
     entry = info.entries[entry_index]
     ciphertext = _extract_ciphertext(data, entry)
-    temp_dir = _private_tempdir()
-    try:
-        cipher_path = os.path.join(temp_dir, "cipher.bin")
-        plain_path = os.path.join(temp_dir, "plain.bin")
-        log_path = os.path.join(temp_dir, "bkcrack.log")
-        with open(cipher_path, "wb") as f:
-            f.write(ciphertext)
-        args = [
-            "-c", cipher_path,
-            "-k", *(f"{value:08x}" for value in keys),
-            "-d", plain_path,
-        ]
-        run = _run_bkcrack(args, temp_dir, log_path, on_output=on_output,
-                           cancel=cancel)
-        if not os.path.isfile(plain_path):
-            raise BkcrackError(run.output.splitlines()[-1] if run.output else "解密失败")
-        with open(plain_path, "rb") as f:
-            decrypted = f.read()
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+    decrypted: bytes | None = None
+    last_error = "解密失败"
+    for base in _tempdir_bases():
+        try:
+            temp_dir = _private_tempdir(base)
+        except BkcrackError:
+            continue
+        try:
+            cipher_path = os.path.join(temp_dir, "cipher.bin")
+            plain_path = os.path.join(temp_dir, "plain.bin")
+            log_path = os.path.join(temp_dir, "bkcrack.log")
+            try:
+                with open(cipher_path, "wb") as f:
+                    f.write(ciphertext)
+            except OSError as exc:
+                last_error = f"无法写入临时文件:{exc}"
+                continue
+            args = [
+                "-c", cipher_path,
+                "-k", *(f"{value:08x}" for value in keys),
+                "-d", plain_path,
+            ]
+            try:
+                run = _run_bkcrack(args, temp_dir, log_path,
+                                   on_output=on_output, cancel=cancel)
+            except BkcrackError as exc:
+                last_error = str(exc)
+                continue
+            if os.path.isfile(plain_path):
+                with open(plain_path, "rb") as f:
+                    decrypted = f.read()
+                break
+            last_error = (
+                run.output.splitlines()[-1] if run.output else "解密失败")
+            # 只有「输出文件打不开」才值得换目录重试，密钥错误等直接报错。
+            if "could not open output file" not in run.output:
+                break
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+    if decrypted is None:
+        raise BkcrackError(last_error)
 
     if entry.method == 8:
         try:
